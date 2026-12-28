@@ -1,0 +1,105 @@
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -1873,7 +1873,7 @@
+     }
+ 
+     // unreachable before U QPR3
+-    if (exists(uprobestatsBpfLoader)) {
++    if (isAtLeastKernelVersion(5, 8) && exists(uprobestatsBpfLoader)) {
+       ALOGI("done, transferring control to uprobestatsbpfload.");
+       const char *args[] = {
+           uprobestatsBpfLoader,
+diff --git a/bpf/netd/NetdUpdatable.cpp b/bpf/netd/NetdUpdatable.cpp
+--- a/bpf/netd/NetdUpdatable.cpp
++++ b/bpf/netd/NetdUpdatable.cpp
+@@ -18,6 +18,8 @@
+ 
+ #include "BpfHandler.h"
+ 
++#include <cstdio>
++
+ #include <android-base/logging.h>
+ #include <android-base/result.h>
+ 
+@@ -28,10 +30,14 @@
+ int libnetd_updatable_init(const char* cg2_path) {
+     android::base::InitLogging(/*argv=*/nullptr);
+     LOG(INFO) << __func__ << ": Initializing";
++    fprintf(stderr, "NetdUpdatable: init start\n");
++    fflush(stderr);
+ 
+     android::base::Result<void> ret = sBpfHandler.init(cg2_path);
+     if (!ret.ok()) {
+         LOG(ERROR) << __func__ << ": Failed: " << ret.error().message();
++        fprintf(stderr, "NetdUpdatable: Failed: %s\n", ret.error().message().c_str());
++        fflush(stderr);
+         abort();
+     }
+     return 0;
+diff --git a/bpf/netd/BpfHandler.cpp b/bpf/netd/BpfHandler.cpp
+--- a/bpf/netd/BpfHandler.cpp
++++ b/bpf/netd/BpfHandler.cpp
+@@ -20,6 +20,8 @@
+ 
+ #include <linux/bpf.h>
+ #include <inttypes.h>
++#include <cerrno>
++#include <cstdio>
+ 
+ #include <android-base/result.h>
+ #include <android-base/unique_fd.h>
+@@ -467,20 +469,20 @@
+     const char * const m1 = BPF_NETD_PATH "map_netd_lock_array_test_map";
+     const char * const m2 = BPF_NETD_PATH "map_netd_lock_hash_test_map";
+ 
+-    unique_fd fd0(bpf::mapRetrieveExclusiveRW(m1)); if (!fd0.ok()) abort();  // grabs exclusive lock
+-
+-    unique_fd fd1(bpf::mapRetrieveExclusiveRW(m2)); if (!fd1.ok()) abort();  // no conflict with fd0
+-    unique_fd fd2(bpf::mapRetrieveExclusiveRW(m2)); if ( fd2.ok()) abort();  // busy due to fd1
+-    unique_fd fd3(bpf::mapRetrieveRO(m2));          if (!fd3.ok()) abort();  // no lock taken
+-    unique_fd fd4(bpf::mapRetrieveRW(m2));          if ( fd4.ok()) abort();  // busy due to fd1
++    unique_fd fd0(bpf::mapRetrieveExclusiveRW(m1)); if (!fd0.ok()) { fprintf(stderr, "mapLockTest: fail #1 errno=%d\n", errno); fflush(stderr); return; }  // grabs exclusive lock
++
++    unique_fd fd1(bpf::mapRetrieveExclusiveRW(m2)); if (!fd1.ok()) { fprintf(stderr, "mapLockTest: fail #2 errno=%d\n", errno); fflush(stderr); return; }  // no conflict with fd0
++    unique_fd fd2(bpf::mapRetrieveExclusiveRW(m2)); if ( fd2.ok()) { fprintf(stderr, "mapLockTest: fail #3 errno=%d\n", errno); fflush(stderr); return; }  // busy due to fd1
++    unique_fd fd3(bpf::mapRetrieveRO(m2));          if (!fd3.ok()) { fprintf(stderr, "mapLockTest: fail #4 errno=%d\n", errno); fflush(stderr); return; }  // no lock taken
++    unique_fd fd4(bpf::mapRetrieveRW(m2));          if ( fd4.ok()) { fprintf(stderr, "mapLockTest: fail #5 errno=%d\n", errno); fflush(stderr); return; }  // busy due to fd1
+     fd1.reset();  // releases exclusive lock
+-    unique_fd fd5(bpf::mapRetrieveRO(m2));          if (!fd5.ok()) abort();  // no lock taken
+-    unique_fd fd6(bpf::mapRetrieveRW(m2));          if (!fd6.ok()) abort();  // now ok
+-    unique_fd fd7(bpf::mapRetrieveRO(m2));          if (!fd7.ok()) abort();  // no lock taken
+-    unique_fd fd8(bpf::mapRetrieveExclusiveRW(m2)); if ( fd8.ok()) abort();  // busy due to fd6
++    unique_fd fd5(bpf::mapRetrieveRO(m2));          if (!fd5.ok()) { fprintf(stderr, "mapLockTest: fail #6 errno=%d\n", errno); fflush(stderr); return; }  // no lock taken
++    unique_fd fd6(bpf::mapRetrieveRW(m2));          if (!fd6.ok()) { fprintf(stderr, "mapLockTest: fail #7 errno=%d\n", errno); fflush(stderr); return; }  // now ok
++    unique_fd fd7(bpf::mapRetrieveRO(m2));          if (!fd7.ok()) { fprintf(stderr, "mapLockTest: fail #8 errno=%d\n", errno); fflush(stderr); return; }  // no lock taken
++    unique_fd fd8(bpf::mapRetrieveExclusiveRW(m2)); if ( fd8.ok()) { fprintf(stderr, "mapLockTest: fail #9 errno=%d\n", errno); fflush(stderr); return; }  // busy due to fd6
+ 
+     fd0.reset();  // releases exclusive lock
+-    unique_fd fd9(bpf::mapRetrieveWO(m1));          if (!fd9.ok()) abort();  // grabs exclusive lock
++    unique_fd fd9(bpf::mapRetrieveWO(m1));          if (!fd9.ok()) { fprintf(stderr, "mapLockTest: fail #10 errno=%d\n", errno); fflush(stderr); return; }  // grabs exclusive lock
+ }
+ 
+ Result<void> BpfHandler::initMaps() {
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -630,7 +630,7 @@
+             sConfigurationMap.updateEntry(CURRENT_STATS_MAP_CONFIGURATION_KEY,
+                     new U32(STATS_SELECT_MAP_A));
+         } catch (ErrnoException e) {
+-            throw new IllegalStateException("Failed to initialize current stats configuration", e);
++            Log.e(TAG, "Failed to initialize current stats configuration, continuing", e);
+         }
+ 
+         if (sUidOwnerMap == null) {
+@@ -1379,7 +1379,8 @@
+                         new U32(newConfig));
+             }
+         } catch (ErrnoException e) {
+-            throw new ServiceSpecificException(e.errno, "Failed to swap active stats map");
++            Log.e(TAG, "Failed to swap active stats map, skipping: " + e);
++            return;
+         }
+ 
+         // After changing the config, it's needed to make sure all the current running eBPF

@@ -1,0 +1,13 @@
+diff --git a/server/netd.rc b/server/netd.rc
+--- a/server/netd.rc
++++ b/server/netd.rc
+@@ -10,7 +10,8 @@
+     updatable
+     # these two only apply to 'netd1shot'
+     oneshot
+-    reboot_on_failure reboot,netd1shot-fail
++    # a505f/4.14: do not reboot when netd1shot fails
++    stdio_to_kmsg
+ 
+ # Keep in sync with 'netd1shot' above.
+ service netd /system/bin/netd

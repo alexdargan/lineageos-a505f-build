@@ -52,9 +52,24 @@ apply_patch() {
     echo "APPLIED: $2"
   fi
 }
+apply_patch_opt() {
+  local dir="$WORK/$1" pf="$REPO_DIR/$2"
+  if [ ! -d "$dir" ] || [ ! -f "$pf" ]; then echo "SKIP (missing): $2"; return 0; fi
+  if git -C "$dir" apply --reverse --check "$pf" >/dev/null 2>&1; then
+    echo "SKIP (already applied): $2"
+  elif git -C "$dir" apply --check "$pf" >/dev/null 2>&1; then
+    git -C "$dir" apply "$pf"
+    echo "APPLIED: $2"
+  else
+    echo "SKIP (context mismatch): $2"
+  fi
+}
 apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity.patch
 apply_patch hardware/interfaces patches/hardware/interfaces.patch
 apply_patch system/zygote patches/system/zygote.patch
+apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity_v3.patch
+apply_patch system/netd patches/system/netd.patch
+apply_patch_opt packages/modules/DnsResolver patches/packages/modules/DnsResolver.patch
 echo "[6/6] Build LOS 24.0 Vanilla user release-keys"
 if [ ! -f vendor/lineage-priv/keys/releasekey.pk8 ] || [ ! -f vendor/lineage-priv/keys/keys.mk ]; then
   if [ "${GENERATE_KEYS:-0}" = "1" ] && [ ! -d vendor/lineage-priv/keys ]; then

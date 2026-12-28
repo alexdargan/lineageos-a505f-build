@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="alexdargan" fetch="https://github.com/alexdargan" />
+  <remote name="osberget" fetch="https://github.com/osberget" />
+  <remote name="lineageos" fetch="https://github.com/LineageOS" revision="refs/heads/lineage-24.0" />
+
+  <project path="device/samsung/a505f" name="android_device_samsung_a505f" remote="alexdargan" revision="refs/heads/lineage-24" clone-depth="1" />
+  <project path="vendor/samsung/a505f" name="vendor_a505f" remote="osberget" revision="refs/heads/lineage-24" clone-depth="1" />
+
+  <project path="device/samsung_slsi/sepolicy" name="android_device_samsung_slsi_sepolicy" remote="lineageos" clone-depth="1" />
+  <project path="hardware/samsung" name="android_hardware_samsung" remote="lineageos" clone-depth="1" />
+  <project path="hardware/samsung_slsi/libbt" name="android_hardware_samsung_slsi_libbt" remote="lineageos" clone-depth="1" />
+  <project path="hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib" name="android_hardware_samsung_slsi_scsc_wifibt_wpa_supplicant_lib" remote="lineageos" clone-depth="1" />
+  <project path="hardware/samsung_slsi/scsc_wifibt/wifi_hal" name="android_hardware_samsung_slsi_scsc_wifibt_wifi_hal" remote="lineageos" clone-depth="1" />
+</manifest>

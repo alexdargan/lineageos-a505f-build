@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="${WORK:-$HOME/los24-a505f}"
+REL="https://github.com/alexdargan/android_kernel_samsung_exynos9610_mint/releases/download/a50-los24-mintbeta4"
+echo "[1/6] Pre-flight: RAM, disk, network"
+read -r _ MEM_KB _ < /proc/meminfo; MEM_GB=$((MEM_KB/1048576))
+DISK_GB=$(df -BG --output=avail "$HOME" | tail -n1 | tr -dc 0-9)
+echo "RAM=${MEM_GB}G FREE_DISK=${DISK_GB}G JOBS=$(nproc)"
+(( MEM_GB >= 56 )) || { echo "FAIL: need >=56G RAM"; exit 1; }
+REQ_DISK="${MIN_DISK_GB:-$([ -d "$WORK/out" ] && echo 180 || echo 380)}"
+(( DISK_GB >= REQ_DISK )) || { echo "FAIL: need >=${REQ_DISK}G free disk"; exit 1; }
+git ls-remote https://android.googlesource.com/platform/manifest HEAD >/dev/null || { echo "FAIL: googlesource unreachable"; exit 1; }
+git ls-remote https://github.com/LineageOS/android.git refs/heads/lineage-24.0 >/dev/null || { echo "FAIL: LineageOS unreachable"; exit 1; }
+git ls-remote https://github.com/alexdargan/android_device_samsung_a505f.git refs/heads/lineage-24 >/dev/null || { echo "FAIL: device fork unreachable"; exit 1; }
+git ls-remote https://github.com/osberget/vendor_a505f.git refs/heads/lineage-24 >/dev/null || { echo "FAIL: vendor_a505f unreachable"; exit 1; }
+for f in Image dtb.img dtbo.img; do curl -fsIL "$REL/$f" >/dev/null || { echo "FAIL: release asset $f unreachable"; exit 1; }; done
+echo "[2/6] Host packages & repo tool"
+sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick jq lib32readline-dev lib32z1-dev libelf-dev libncurses6 libncurses-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush python-is-python3 python3 python3-pip rsync schedtool squashfs-tools tmux unzip xsltproc zip zlib1g-dev
+mkdir -p "$HOME/bin" && curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo" && chmod +x "$HOME/bin/repo"
+export PATH="$HOME/bin:$PATH"
+git lfs install
+(git config --global user.name >/dev/null || git config --global user.name "alexdargan") && (git config --global user.email >/dev/null || git config --global user.email "248876576+alexdargan@users.noreply.github.com") && git config --global color.ui false
+echo "[3/6] Sync LineageOS 24.0 + local manifest"
+mkdir -p "$WORK/.repo/local_manifests" && cp -f "$REPO_DIR/manifests/a505f.xml" "$WORK/.repo/local_manifests/a505f.xml" && cd "$WORK"
+[ -d .repo/manifests ] || repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs --depth=1 --no-clone-bundle
+repo sync -c -j8 --force-sync --no-clone-bundle --no-tags --optimized-fetch
+echo "[4/6] Download prebuilt MintBeta-4 kernel + dtb + dtbo"
+DT="$WORK/device/samsung/a505f"
+PRE="$DT/prebuilt"
+mkdir -p "$PRE"
+for f in Image dtb.img dtbo.img; do curl -fsSL "$REL/$f" -o "$PRE/$f"; done
+ls -lh "$PRE"
+echo "[5/6] Hard pre-build gates"
+for f in Image dtb.img dtbo.img; do [ -s "$PRE/$f" ] || { echo "FAIL: missing $PRE/$f"; exit 1; }; done
+(( $(stat -c%s "$PRE/dtb.img") <= 8388608 )) || { echo "FAIL: dtb.img > 8MiB"; exit 1; }
+(( $(stat -c%s "$PRE/dtbo.img") <= 8388608 )) || { echo "FAIL: dtbo.img > 8MiB"; exit 1; }
+[ -f "$DT/sepolicy/vendor/hal_fingerprint_default.te" ] || { echo "FAIL: hal_fingerprint_default.te missing"; exit 1; }
+grep -qF "TARGET_PREBUILT_KERNEL" "$DT/BoardConfig.mk" && grep -qF "BOARD_PREBUILT_DTBOIMAGE" "$DT/BoardConfig.mk" && grep -qi "erofs" "$DT/BoardConfig.mk" || { echo "FAIL: BoardConfig.mk missing prebuilt/erofs"; exit 1; }
+! grep -qE "androidboot\.selinux=permissive|loglevel=8" "$DT/BoardConfig.mk" || { echo "FAIL: permissive/loglevel=8 still in BoardConfig.mk"; exit 1; }
+grep -qF "erofs" "$DT/configs/init/fstab.exynos9610" && grep -qF "zram_backingdev_size=512M" "$DT/configs/init/fstab.exynos9610" || { echo "FAIL: fstab missing erofs/zram wb"; exit 1; }
+python3 -c "import json; d=json.load(open('$DT/configs/power/powerhint.json')); ps=[n.get('Path') for n in d['Nodes']]; assert len(ps)==len(set(ps)) and '/sys/class/sec/tsp/cmd' in ps and not any(x in ps for x in ('/sys/class/sec/tsp/cmd1','/sys/class/sec/tsp/cmd2'))" || { echo "FAIL: powerhint.json check"; exit 1; }
+grep -qF "ro.zram.mark_idle_delay_mins=60" "$DT/vendor.prop" || { echo "FAIL: vendor.prop zram"; exit 1; }
+echo "[6/6] Build LOS 24.0 Vanilla user release-keys"
+if [ ! -f vendor/lineage-priv/keys/releasekey.pk8 ] || [ ! -f vendor/lineage-priv/keys/keys.mk ]; then
+  if [ "${GENERATE_KEYS:-0}" = "1" ] && [ ! -d vendor/lineage-priv/keys ]; then
+    mkdir -p vendor/lineage-priv && cp -r lineage/scripts/lineage-priv-template vendor/lineage-priv/keys && (cd vendor/lineage-priv/keys && ./keys.sh)
+  else
+    echo "FAIL: vendor/lineage-priv/keys missing (pass GENERATE_KEYS=1 on clean tree)"; exit 1
+  fi
+fi
+set +u; source build/envsetup.sh; breakfast a505f user; set -u
+rm -f out/target/product/a505f/lineage-24.0-*.zip
+export USE_CCACHE="${USE_CCACHE:-0}"
+set +u; mka bacon 2>&1 | tee "$WORK/build.log"; RC=${PIPESTATUS[0]}; set -u
+[ "$RC" -eq 0 ] || { echo "FAIL: mka bacon rc=$RC"; exit 1; }
+OUT="out/target/product/a505f"
+grep -E "build\.(type|tags)=|ro\.debuggable=" "$OUT/system/build.prop" 2>/dev/null || true
+grep -E "erofs|zram_backingdev" "$OUT/vendor/etc/fstab.exynos9610" 2>/dev/null || true
+ART="$HOME/artifacts_a505f_user"
+mkdir -p "$ART"
+cp -f "$OUT"/lineage-24.0-*.zip "$OUT"/{boot,dtb,dtbo,recovery}.img "$ART/"
+(cd "$ART" && sha256sum * > SHA256SUMS.txt && ls -lh)
+echo "DONE! Save vendor/lineage-priv/keys privately, download $ART, check SHA256SUMS.txt, then DELETE VM and DISK!"

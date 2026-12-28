@@ -41,6 +41,20 @@ grep -qF "TARGET_PREBUILT_KERNEL" "$DT/BoardConfig.mk" && grep -qF "BOARD_PREBUI
 grep -qF "erofs" "$DT/configs/init/fstab.exynos9610" && grep -qF "zram_backingdev_size=512M" "$DT/configs/init/fstab.exynos9610" || { echo "FAIL: fstab missing erofs/zram wb"; exit 1; }
 python3 -c "import json; d=json.load(open('$DT/configs/power/powerhint.json')); ps=[n.get('Path') for n in d['Nodes']]; assert len(ps)==len(set(ps)) and '/sys/class/sec/tsp/cmd' in ps and not any(x in ps for x in ('/sys/class/sec/tsp/cmd1','/sys/class/sec/tsp/cmd2'))" || { echo "FAIL: powerhint.json check"; exit 1; }
 grep -qF "ro.zram.mark_idle_delay_mins=60" "$DT/vendor.prop" || { echo "FAIL: vendor.prop zram"; exit 1; }
+apply_patch() {
+  local dir="$WORK/$1" pf="$REPO_DIR/$2"
+  [ -f "$pf" ] || { echo "FAIL: missing $pf"; exit 1; }
+  if git -C "$dir" apply --reverse --check "$pf" >/dev/null 2>&1; then
+    echo "SKIP (already applied): $2"
+  else
+    git -C "$dir" apply --check "$pf" || { echo "FAIL: cannot apply $2 in $1"; exit 1; }
+    git -C "$dir" apply "$pf"
+    echo "APPLIED: $2"
+  fi
+}
+apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity.patch
+apply_patch hardware/interfaces patches/hardware/interfaces.patch
+apply_patch system/zygote patches/system/zygote.patch
 echo "[6/6] Build LOS 24.0 Vanilla user release-keys"
 if [ ! -f vendor/lineage-priv/keys/releasekey.pk8 ] || [ ! -f vendor/lineage-priv/keys/keys.mk ]; then
   if [ "${GENERATE_KEYS:-0}" = "1" ] && [ ! -d vendor/lineage-priv/keys ]; then

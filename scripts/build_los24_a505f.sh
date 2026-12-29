@@ -24,7 +24,7 @@ git lfs install
 echo "[3/6] Sync LineageOS 24.0 + local manifest"
 mkdir -p "$WORK/.repo/local_manifests" && cp -f "$REPO_DIR/manifests/a505f.xml" "$WORK/.repo/local_manifests/a505f.xml" && cd "$WORK"
 [ -d .repo/manifests ] || repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs --depth=1 --no-clone-bundle
-repo sync -c -j8 --force-sync --no-clone-bundle --no-tags --optimized-fetch
+repo sync -c -j"${SYNC_J:-2}" --force-sync --no-clone-bundle --no-tags --optimized-fetch
 echo "[4/6] Download prebuilt MintBeta-4 kernel + dtb + dtbo"
 DT="$WORK/device/samsung/a505f"
 PRE="$DT/prebuilt"
@@ -68,6 +68,7 @@ apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity.
 apply_patch hardware/interfaces patches/hardware/interfaces.patch
 apply_patch system/zygote patches/system/zygote.patch
 apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity_v3.patch
+apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity_v4.patch
 apply_patch system/netd patches/system/netd.patch
 apply_patch_opt packages/modules/DnsResolver patches/packages/modules/DnsResolver.patch
 echo "[6/6] Build LOS 24.0 Vanilla user release-keys"
@@ -81,9 +82,11 @@ fi
 set +u; source build/envsetup.sh; breakfast a505f user; set -u
 rm -f out/target/product/a505f/lineage-24.0-*.zip
 export USE_CCACHE="${USE_CCACHE:-0}"
+grep -rnE "ubsan_standalone|clang_rt" system/linkerconfig/ 2>/dev/null | head -n 20 || true
 set +u; mka bacon 2>&1 | tee "$WORK/build.log"; RC=${PIPESTATUS[0]}; set -u
 [ "$RC" -eq 0 ] || { echo "FAIL: mka bacon rc=$RC"; exit 1; }
 OUT="out/target/product/a505f"
+ls -lh "$OUT/vendor/lib64/libion.so" "$OUT/vendor/lib/libion.so" || { echo "FAIL: vendor libion.so missing"; exit 1; }
 grep -E "build\.(type|tags)=|ro\.debuggable=" "$OUT/system/build.prop" 2>/dev/null || true
 grep -E "erofs|zram_backingdev" "$OUT/vendor/etc/fstab.exynos9610" 2>/dev/null || true
 ART="$HOME/artifacts_a505f_user"

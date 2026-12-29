@@ -69,6 +69,7 @@ apply_patch hardware/interfaces patches/hardware/interfaces.patch
 apply_patch system/zygote patches/system/zygote.patch
 apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity_v3.patch
 apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity_v4.patch
+apply_patch packages/modules/Connectivity patches/packages/modules/Connectivity_v5.patch
 apply_patch system/netd patches/system/netd.patch
 apply_patch_opt packages/modules/DnsResolver patches/packages/modules/DnsResolver.patch
 echo "[6/6] Build LOS 24.0 Vanilla user release-keys"

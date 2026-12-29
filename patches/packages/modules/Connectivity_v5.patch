@@ -1,0 +1,25 @@
+diff --git a/bpf/netd/BpfHandler.cpp b/bpf/netd/BpfHandler.cpp
+--- a/bpf/netd/BpfHandler.cpp
++++ b/bpf/netd/BpfHandler.cpp
+@@ -320,6 +320,8 @@ Result<void> BpfHandler::init(const char* cg2_path) {
+     if (!isAtLeast25Q2) waitForBpf();
+ 
+-    RETURN_IF_NOT_OK(initPrograms(cg2_path));
+-    RETURN_IF_NOT_OK(initMaps());
++    auto _rProg = initPrograms(cg2_path);
++    if (!_rProg.ok()) ALOGE("a505f: initPrograms failed: %s", _rProg.error().message().c_str());
++    auto _rMaps = initMaps();
++    if (!_rMaps.ok()) ALOGE("a505f: initMaps failed: %s", _rMaps.error().message().c_str());
+ 
+     if (isAtLeast25Q2) {
+diff --git a/bpf/netd/NetdUpdatable.cpp b/bpf/netd/NetdUpdatable.cpp
+--- a/bpf/netd/NetdUpdatable.cpp
++++ b/bpf/netd/NetdUpdatable.cpp
+@@ -38,6 +38,6 @@ int libnetd_updatable_init(const char* cg2_path) {
+         LOG(ERROR) << __func__ << ": Failed: " << ret.error().message();
+         fprintf(stderr, "NetdUpdatable: Failed: %s\n", ret.error().message().c_str());
+         fflush(stderr);
+-        abort();
++        // a505f/4.14: do not abort netd; log exact failure and continue
+     }
+     return 0;

@@ -44,6 +44,7 @@ python3 -c 'k=open("'$PRE'/Image","rb").read(); assert k.count(b"\x00mask_layer\
 for pr in debug.stagefright.c2inputsurface=-1 ro.vendor.ddk.set.afbc=1 ro.surface_flinger.enable_frame_rate_override=false ro.incremental.enable=true; do grep -qF "$pr" "$DT/vendor.prop" || { echo "FAIL: vendor.prop missing $pr"; exit 1; }; done
 grep -q "libepicoperator" "$DT/device.mk" && grep -q "PRODUCT_DEXPREOPT_SPEED_APPS" "$DT/device.mk" || { echo "FAIL: device.mk missing epicoperator/dexpreopt"; exit 1; }
 ! grep -q "vendor.powerhal.rendering" "$DT/configs/power/powerhint.json" || { echo "FAIL: powerhint still has vendor.powerhal.rendering"; exit 1; }
+grep -q "sec_touchpad" "$DT/configs/excluded-input-devices.xml" && grep -q "excluded-input-devices.xml" "$DT/device.mk" || { echo "FAIL: excluded-input-devices missing"; exit 1; }
 grep -qF "ro.zram.mark_idle_delay_mins=60" "$DT/vendor.prop" || { echo "FAIL: vendor.prop zram"; exit 1; }
 apply_patch() {
   local dir="$WORK/$1" pf="$REPO_DIR/$2"

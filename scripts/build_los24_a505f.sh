@@ -2,7 +2,7 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${WORK:-$HOME/los24-a505f}"
-REL="https://github.com/alexdargan/android_kernel_samsung_exynos9610_mint/releases/download/a50-los24-mintbeta4"
+REL="https://github.com/alexdargan/SOVR-Kernel-A50/releases/download/a50-los24-sovr-v6"
 echo "[1/6] Pre-flight: RAM, disk, network"
 read -r _ MEM_KB _ < /proc/meminfo; MEM_GB=$((MEM_KB/1048576))
 DISK_GB=$(df -BG --output=avail "$HOME" | tail -n1 | tr -dc 0-9)
@@ -40,6 +40,10 @@ grep -qF "TARGET_PREBUILT_KERNEL" "$DT/BoardConfig.mk" && grep -qF "BOARD_PREBUI
 ! grep -qE "androidboot\.selinux=permissive|loglevel=8" "$DT/BoardConfig.mk" || { echo "FAIL: permissive/loglevel=8 still in BoardConfig.mk"; exit 1; }
 grep -qF "erofs" "$DT/configs/init/fstab.exynos9610" && grep -qF "zram_backingdev_size=512M" "$DT/configs/init/fstab.exynos9610" || { echo "FAIL: fstab missing erofs/zram wb"; exit 1; }
 python3 -c "import json; d=json.load(open('$DT/configs/power/powerhint.json')); ps=[n.get('Path') for n in d['Nodes']]; assert len(ps)==len(set(ps)) and '/sys/class/sec/tsp/cmd' in ps and not any(x in ps for x in ('/sys/class/sec/tsp/cmd1','/sys/class/sec/tsp/cmd2'))" || { echo "FAIL: powerhint.json check"; exit 1; }
+python3 -c 'k=open("'$PRE'/Image","rb").read(); assert k.count(b"\x00mask_layer\x00")>=1 and b"SAR_RD: Successfully loaded ramdisk" in k and b"Mint Beta 7" in k, "bad Image"' || { echo "FAIL: Image gate"; exit 1; }
+for pr in debug.stagefright.c2inputsurface=-1 ro.vendor.ddk.set.afbc=1 ro.surface_flinger.enable_frame_rate_override=false ro.incremental.enable=true; do grep -qF "$pr" "$DT/vendor.prop" || { echo "FAIL: vendor.prop missing $pr"; exit 1; }; done
+grep -q "libepicoperator" "$DT/device.mk" && grep -q "PRODUCT_DEXPREOPT_SPEED_APPS" "$DT/device.mk" || { echo "FAIL: device.mk missing epicoperator/dexpreopt"; exit 1; }
+! grep -q "vendor.powerhal.rendering" "$DT/configs/power/powerhint.json" || { echo "FAIL: powerhint still has vendor.powerhal.rendering"; exit 1; }
 grep -qF "ro.zram.mark_idle_delay_mins=60" "$DT/vendor.prop" || { echo "FAIL: vendor.prop zram"; exit 1; }
 apply_patch() {
   local dir="$WORK/$1" pf="$REPO_DIR/$2"
@@ -87,7 +91,7 @@ grep -rnE "ubsan_standalone|clang_rt" system/linkerconfig/ 2>/dev/null | head -n
 set +u; mka bacon 2>&1 | tee "$WORK/build.log"; RC=${PIPESTATUS[0]}; set -u
 [ "$RC" -eq 0 ] || { echo "FAIL: mka bacon rc=$RC"; exit 1; }
 OUT="out/target/product/a505f"
-ls -lh "$OUT/vendor/lib64/libion.so" "$OUT/vendor/lib/libion.so" || { echo "FAIL: vendor libion.so missing"; exit 1; }
+ls -lh "$OUT/vendor/lib64/libion.so" "$OUT/vendor/lib/libion.so" "$OUT/vendor/lib64/libepicoperator.so" "$OUT/vendor/lib/libepicoperator.so" || { echo "FAIL: vendor libion/libepicoperator missing"; exit 1; }
 grep -E "build\.(type|tags)=|ro\.debuggable=" "$OUT/system/build.prop" 2>/dev/null || true
 grep -E "erofs|zram_backingdev" "$OUT/vendor/etc/fstab.exynos9610" 2>/dev/null || true
 ART="$HOME/artifacts_a505f_user"

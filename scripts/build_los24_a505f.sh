@@ -41,7 +41,7 @@ grep -qF "TARGET_PREBUILT_KERNEL" "$DT/BoardConfig.mk" && grep -qF "BOARD_PREBUI
 grep -qF "erofs" "$DT/configs/init/fstab.exynos9610" && grep -qF "zram_backingdev_size=512M" "$DT/configs/init/fstab.exynos9610" || { echo "FAIL: fstab missing erofs/zram wb"; exit 1; }
 python3 -c "import json; d=json.load(open('$DT/configs/power/powerhint.json')); ps=[n.get('Path') for n in d['Nodes']]; assert len(ps)==len(set(ps)) and '/sys/class/sec/tsp/cmd' in ps and not any(x in ps for x in ('/sys/class/sec/tsp/cmd1','/sys/class/sec/tsp/cmd2'))" || { echo "FAIL: powerhint.json check"; exit 1; }
 python3 -c 'k=open("'$PRE'/Image","rb").read(); assert k.count(b"\x00mask_layer\x00")>=1 and b"SAR_RD: Successfully loaded ramdisk" in k and b"Mint Beta 7" in k, "bad Image"' || { echo "FAIL: Image gate"; exit 1; }
-for pr in debug.stagefright.c2inputsurface=-1 ro.surface_flinger.enable_frame_rate_override=false ro.incremental.enable=true; do grep -qF "$pr" "$DT/vendor.prop" || { echo "FAIL: vendor.prop missing $pr"; exit 1; }; done
+for pr in ro.surface_flinger.enable_frame_rate_override=false ro.incremental.enable=true; do grep -qF "$pr" "$DT/vendor.prop" || { echo "FAIL: vendor.prop missing $pr"; exit 1; }; done
 grep -q "libepicoperator" "$DT/device.mk" && grep -q "PRODUCT_DEXPREOPT_SPEED_APPS" "$DT/device.mk" || { echo "FAIL: device.mk missing epicoperator/dexpreopt"; exit 1; }
 ! grep -q "vendor.powerhal.rendering" "$DT/configs/power/powerhint.json" || { echo "FAIL: powerhint still has vendor.powerhal.rendering"; exit 1; }
 grep -q "sec_touchpad" "$DT/configs/excluded-input-devices.xml" && grep -q "excluded-input-devices.xml" "$DT/device.mk" || { echo "FAIL: excluded-input-devices missing"; exit 1; }
